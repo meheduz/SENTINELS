@@ -6,25 +6,25 @@ Real-time fraud rule engine for the RUET CSE Fest 2K27 AI Hackathon (Mission 01,
 - `POST /decide` takes one event and returns one decision
 
 ## How it works
-- **engine.go**: validation (400 codes), per-night state, ledger (available balance, holds, freezes),
+- **src/engine.go**: validation (400 codes), per-night state, ledger (available balance, holds, freezes),
   the 7-step decision pipeline, every keyword-table feature and built-in fact, and the rule evaluator
   (strict JSON types; numbers kept exact with `json.Number`).
-- **parse.go / compiler.go**: deterministic rule compiler. It follows the Rule Language 1.7 conventions:
+- **src/parse.go, src/compiler.go**: deterministic rule compiler. It follows the Rule Language 1.7 conventions:
   fixed outcome words, fixed boundary/negation/list phrases, explicit grouping words, quoted literals and digits.
   Each clause is linked to its keyword-table entry by the phrase plus the window in minutes; anything the table
   does not define reads as a missing fact, as the spec requires. Compiled rules are cached by text.
-- **main.go**: HTTP service. It reorders events by `seq`, gives up on a missing seq after `gap_timeout_ms`,
+- **src/main.go**: HTTP service. It reorders events by `seq`, gives up on a missing seq after `gap_timeout_ms`,
   answers duplicates with the stored first answer, and uses one mutex per night.
 
 State is in memory, so run exactly one instance.
 
 ## Run
 ```
-go build -o nightwatch . && ./nightwatch      # PORT defaults to 8000
+go build -o nightwatch ./src && ./nightwatch      # PORT defaults to 8000
 ```
 
 ## Test
-`go test -race ./...`: engine, operators, validation, concurrency, and the rule parser on `testdata/rules.json` (Night 0 + 13 phrasings) and `testdata/heldout.json` (15 texts written blind).
+`go test -race ./...`: engine, operators, validation, concurrency, and the rule parser on `src/testdata/rules.json` (Night 0 + 13 phrasings) and `src/testdata/heldout.json` (15 texts written blind).
 
 For the black-box tests, install the test-only client dependency first:
 ```

@@ -15,7 +15,7 @@
 Streams many simulated nights (session_id) to `POST /decide`, one event per request, 8 s timeout. `GET /health` -> {"status":"ok"}.
 Scoring: facts 18, rule engine 14, concurrency 12, out-of-order 12, Taka 12, ledger 10, idempotency 9, validation 7, isolation 6. Each response field = one check. Taka is maxed by applying the official rules exactly; never add own fraud logic.
 
-## Code map (Go, ported 1:1 from the verified Python version)
+## Code map (Go, all source in src/; go.mod at root; build: go build -o nightwatch ./src)
 - `engine.go`: validation (400 codes), Session state (avail balances, holds, freezes, hold capacity per Dhaka hour, confirmed-fraud payees), Features table, built-in facts, condition evaluator (strict types, json.Number exact ints, missing => false except is_missing), 7-step money pipeline.
 - `parse.go`: deterministic §1.7 rule compiler (placeholders for quotes/lists, outcome words, all/any/not grouping, keyword-signature fact resolution; unknown phrase -> undefined.* fact that reads as missing).
 - `compiler.go`: compile cache keyed by text, outcome parsing, condition validation, JSON decode with exact ints. `./nightwatch compile < ruleset.json` = CLI compile.
