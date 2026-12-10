@@ -258,3 +258,24 @@ func TestEdgePlaceholderCharsNoPanic(t *testing.T) {
 		t.Log("ruleset compiled (acceptable); no panic is what matters")
 	}
 }
+
+// §1.7: neq is said "is not equal to" / "is something other than"; enum values may be
+// said in plain words. The value must be the enum, not the raw lowercased word.
+func TestEdgeEnumNeqWording(t *testing.T) {
+	o := ", decline it as mule activity and keep checking the rest."
+	cases := map[string]string{
+		"If the transfer is sent by something other than RTGS":      `{"fact":"event.rail","op":"neq","value":"RTGS"}`,
+		"If the rail is not equal to NPSB":                          `{"fact":"event.rail","op":"neq","value":"NPSB"}`,
+		"If the transfer is not sent by RTGS":                       `{"fact":"event.rail","op":"neq","value":"RTGS"}`,
+		"If the customer's segment is something other than elderly": `{"fact":"event.customer.segment","op":"neq","value":"ELDERLY"}`,
+		`If the payee's name is not equal to "RTGS Traders"`:        `{"fact":"event.counterparty.name","op":"neq","value":"RTGS Traders"}`,
+		"If the amount is not equal to 500 Taka":                    `{"fact":"event.amount","op":"neq","value":500}`,
+	}
+	for s, want := range cases {
+		r, err := ParseRule("X", s+o)
+		got, _ := json.Marshal(r.When)
+		if err != nil || string(got) != want {
+			t.Errorf("%s:\n got  %s %v\n want %s", s, got, err, want)
+		}
+	}
+}

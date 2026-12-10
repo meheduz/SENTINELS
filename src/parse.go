@@ -371,6 +371,7 @@ func (p *ptext) leaf(s string) any {
 		return a
 	}
 	op, val, rest := "", any(nil), s
+	bareNeq := false
 	switch {
 	case strings.Contains(s, "ismissingornull"):
 		op, rest = "is_missing", strings.Replace(s, "ismissingornull", " ", 1)
@@ -389,6 +390,9 @@ func (p *ptext) leaf(s string) any {
 	case reNeq.MatchString(s):
 		m := reNeq.FindStringSubmatch(s)
 		op, val, rest = "neq", p.literal(m[1]), strings.Replace(s, m[0], " ", 1)
+		// A bare word ("something other than RTGS") names a published enum value (§1.7):
+		// resolved to the enum below, never compared as raw lowercased text.
+		bareNeq = !strings.HasPrefix(m[1], "the ") && !strings.HasPrefix(m[1], "⟦") && m[1] != "true" && m[1] != "false" && m[1] != "null"
 	case reCmpPre.MatchString(s) || reCmpPost.MatchString(s):
 		if m := reCmpPre.FindStringSubmatch(s); m != nil {
 			op = map[string]string{"at least": "gte", "no fewer than": "gte", "no more than": "lte", "more than": "gt",
@@ -421,6 +425,11 @@ func (p *ptext) leaf(s string) any {
 			return leafOf(fact, "neq", implied) // "is not sent by RTGS"
 		}
 		return leafOf(fact, "eq", implied)
+	}
+	if bareNeq {
+		if e, ok := implied.(string); ok {
+			val = e
+		}
 	}
 	return leafOf(fact, op, val)
 }
