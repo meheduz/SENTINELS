@@ -37,7 +37,7 @@ var (
 	reQRun        = regexp.MustCompile(`⟦\d+⟧(?:\s*(?:,\s*(?:and|or)?|and|or)\s*⟦\d+⟧)*`)
 )
 
-var reCalendar = regexp.MustCompile(`,?\s*counted on a calendar in dhaka\s*,?`)
+var reCalendar = regexp.MustCompile(`,?\s*counted on a calendar in dhaka\b`)
 
 func prepare(text string) *ptext {
 	t := strings.NewReplacer("“", `"`, "”", `"`, "‘", "'", "’", "'", " ", " ").Replace(text)
