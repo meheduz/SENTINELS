@@ -33,7 +33,11 @@ Checked against the full PDFs (text in ../problem_set/Night_Watch_Complete_Probl
 - **Timestamps** must be exactly `YYYY-MM-DDTHH:MM:SS+06:00`; any other offset -> INVALID_FIELD.
 - **Settled by spec (verified, no longer assumptions):** no match -> default decision + [default.reason]; facts = every built-in + f.* read by enabled rules, null when missing, no event.*, unknown names may be omitted; hold capacity keyed by Dhaka hour of event ts.
 
-## Status (updated 10 Dec ~20:10 BST)
+## Status (updated 10 Dec ~21:05 BST)
+- [x] Rollback point: tag `rollback-2050` (d4e5557, verified live).
+- [x] stress_test.go: 12 random nights (holds, freezes, capacity, verdicts, INTERNAL, mid-night RULES_UPDATE) give identical answers in-order vs shuffled concurrent waves with duplicates; ledger never negative; race detector clean.
+- [x] Load: local 8 nights x waves of 30 -> p99 13 ms; LIVE 6 nights x waves of 30 -> 198 requests, p99 430 ms, 0 errors. (Local 3x load hits macOS somaxconn=128: test-machine limit.)
+- [x] Parser blind sets: blind3 (grouping forms) 10/10 first run; fuzz5 (added by another editor) 14/15 -> fixed "in the 18-25 age band" word order -> 15/15.
 - [x] Gemini removed (rate limits: every model 429 after ~5 compiles). Deterministic compiler: 16/16 corpus texts + 15/15 + 20/20 blind-written texts (fixed 2/15 and 4/20 blind misses: "X or Y" event kinds, "not sent by"); Night 0 replay passes WITHOUT seeding. Risk: unseen desk wordings can still misparse; unknown phrases read as missing facts (never 422 unless no outcome words).
 - [x] Backend rewritten in Go; all black-box tests (edge_cases, spec_nights, replay Night 0 --seed) pass against the Go binary. Missing key -> instant 422 + default decisions (verified).
 - [x] deps installed (.venv), edge_cases + replay_night0 --seed pass.

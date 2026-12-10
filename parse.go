@@ -291,20 +291,21 @@ func emptyGroup(s string) any {
 // ---------------------------------------------------------------- leaves
 
 var (
-	reWindow  = regexp.MustCompile(`(?:in|over|during|within|for) the (?:last |past |previous )?(\d+) minutes(?: (?:before|preceding|prior to|leading up to) (?:this|the current|the)(?: one| event| payment| transfer| cash-out| card payment| bill payment| login)?)?`)
-	reWindow2 = regexp.MustCompile(`(?:in|over|during) the (\d+)-minute (?:window|period)(?: before (?:this|the current)(?: one| event| payment| transfer)?)?`)
-	reSmall   = regexp.MustCompile(`(?:for|of|worth|each (?:of|for)|with an amount of|whose amount (?:is|was)|with amounts? of|that (?:were|was) for)\s+(?:only\s+)?100(?: taka)? orless`)
-	reBig     = regexp.MustCompile(`(?:for|of|worth|whose amount (?:is|was)|with an amount of|with amounts? of|that (?:were|was) for)\s+(?:at least 10000|10000(?: taka)? ormore)(?: taka)?`)
-	reNum     = `(-?\d+)`
-	reCmpPre  = regexp.MustCompile(`\b(at least|no more than|no fewer than|more than|less than|fewer than|greater than)\s+` + reNum)
-	reCmpPost = regexp.MustCompile(reNum + `\s+(?:taka\s+|minutes?\s+|percent\s+|%\s+|days?\s+|times?\s+|hours?\s+|[a-z\-]+\s+){0,3}?(ormore|orless)\b`)
-	reNeq     = regexp.MustCompile(`\b(?:is|are|was|were)?\s*(?:not equal to|something other than|anything other than|different from)\s+(the number -?\d+|the string ⟦\d+⟧|⟦\d+⟧|true|false|null|-?\d+|[a-z0-9_+\-]+)`)
-	reEqVal   = regexp.MustCompile(`\b(?:equals|is equal to|equal to|is exactly|is|are|was|were|of|by|to)\s+(the number -?\d+|the string ⟦\d+⟧|⟦\d+⟧|true|false|null)\b`)
-	reEqNum   = regexp.MustCompile(`\b(?:equals|is equal to|equal to|is exactly|is|are|was|were|exactly)\s+(-?\d+)\b`)
-	reList    = regexp.MustCompile(`\b(?:is |are |was |were )?(one of|none of|containsany)\s*(?:these|the following|the values)?\s*:?\s*(⟪\d+⟫|⟦\d+⟧)`)
-	reEmptyIn = regexp.MustCompile(`\b(one of|none of|containsany)\s+an empty list`)
-	reAge     = regexp.MustCompile(`(?:aged|age band(?: is)?|age group(?: is)?|in the age band|between the ages of|ages?)\s*(?:of\s+)?(\d+)\s*(?:-|to|and)\s*(\d+)`)
-	reAge60   = regexp.MustCompile(`(?:aged|age band(?: is)?|age)\s*(?:of\s+)?60\s*(?:\+|ormore|years? ormore|years old ormore)`)
+	reWindow    = regexp.MustCompile(`(?:in|over|during|within|for) the (?:last |past |previous )?(\d+) minutes(?: (?:before|preceding|prior to|leading up to) (?:this|the current|the)(?: one| event| payment| transfer| cash-out| card payment| bill payment| login)?)?`)
+	reWindow2   = regexp.MustCompile(`(?:in|over|during) the (\d+)-minute (?:window|period)(?: before (?:this|the current)(?: one| event| payment| transfer)?)?`)
+	reSmall     = regexp.MustCompile(`(?:for|of|worth|each (?:of|for)|with an amount of|whose amount (?:is|was)|with amounts? of|that (?:were|was) for)\s+(?:only\s+)?100(?: taka)? orless`)
+	reBig       = regexp.MustCompile(`(?:for|of|worth|whose amount (?:is|was)|with an amount of|with amounts? of|that (?:were|was) for)\s+(?:at least 10000|10000(?: taka)? ormore)(?: taka)?`)
+	reNum       = `(-?\d+)`
+	reCmpPre    = regexp.MustCompile(`\b(at least|no more than|no fewer than|more than|less than|fewer than|greater than)\s+` + reNum)
+	reCmpPost   = regexp.MustCompile(reNum + `\s+(?:taka\s+|minutes?\s+|percent\s+|%\s+|days?\s+|times?\s+|hours?\s+|[a-z\-]+\s+){0,3}?(ormore|orless)\b`)
+	reNeq       = regexp.MustCompile(`\b(?:is|are|was|were)?\s*(?:not equal to|something other than|anything other than|different from)\s+(the number -?\d+|the string ⟦\d+⟧|⟦\d+⟧|true|false|null|-?\d+|[a-z0-9_+\-]+)`)
+	reEqVal     = regexp.MustCompile(`\b(?:equals|is equal to|equal to|is exactly|is|are|was|were|of|by|to)\s+(the number -?\d+|the string ⟦\d+⟧|⟦\d+⟧|true|false|null)\b`)
+	reEqNum     = regexp.MustCompile(`\b(?:equals|is equal to|equal to|is exactly|is|are|was|were|exactly)\s+(-?\d+)\b`)
+	reList      = regexp.MustCompile(`\b(?:is |are |was |were )?(one of|none of|containsany)\s*(?:these|the following|the values)?\s*:?\s*(⟪\d+⟫|⟦\d+⟧)`)
+	reEmptyIn   = regexp.MustCompile(`\b(one of|none of|containsany)\s+an empty list`)
+	reAge       = regexp.MustCompile(`(?:aged|age band(?: is)?|age group(?: is)?|in the age band|between the ages of|ages?)\s*(?:of\s+)?(\d+)\s*(?:-|to|and)\s*(\d+)`)
+	reAgeBefore = regexp.MustCompile(`\b(?:(\d+)\s*-\s*(\d+)|(60\s*\+))\s+age (?:band|group|bracket)`)
+	reAge60     = regexp.MustCompile(`(?:aged|age band(?: is)?|age)\s*(?:of\s+)?60\s*(?:\+|ormore|years? ormore|years old ormore)`)
 )
 
 func (p *ptext) literal(tok string) any {
@@ -813,6 +814,13 @@ func ageBand(s string) string {
 		return "60+"
 	}
 	if m := reAge.FindStringSubmatch(s); m != nil {
+		return m[1] + "-" + m[2]
+	}
+	// band first: "in the 18-25 age band", "the 60+ age group"
+	if m := reAgeBefore.FindStringSubmatch(s); m != nil {
+		if m[3] != "" {
+			return "60+"
+		}
 		return m[1] + "-" + m[2]
 	}
 	return ""

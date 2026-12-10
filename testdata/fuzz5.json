@@ -1,0 +1,286 @@
+[
+ {
+  "id": "X1",
+  "text": "Decline it as an account takeover. Freeze the account. Don't check any further rules. All of this happens when three things are true: the customer's latest SIM swap was 120 minutes ago or less, the payee is one the customer has never paid before, and the amount is at least 10000 Taka.",
+  "when": {
+   "all": [
+    {
+     "fact": "f.mins_since_sim_swap",
+     "op": "lte",
+     "value": 120
+    },
+    {
+     "fact": "counterparty.is_new",
+     "op": "eq",
+     "value": true
+    },
+    {
+     "fact": "event.amount",
+     "op": "gte",
+     "value": 10000
+    }
+   ]
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": true
+  },
+  "stop": true
+ },
+ {
+  "id": "X2",
+  "text": "If the amount is the string \"7000\", hold it for the analysts with no fraud reason and keep checking the rest.",
+  "when": {
+   "fact": "event.amount",
+   "op": "eq",
+   "value": "7000"
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "NONE",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X3",
+  "text": "If the payee's first-seen date is missing or null and the payee's bank is something other than \"Pubali Bank\", hold it for the analysts as a social engineering scam and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "event.counterparty.first_seen",
+     "op": "is_missing",
+     "value": null
+    },
+    {
+     "fact": "event.counterparty.bank",
+     "op": "neq",
+     "value": "Pubali Bank"
+    }
+   ]
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "SOCIAL_ENGINEERING_SCAM",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X4",
+  "text": "If any one of these holds: the customer is a student, the customer is in the 18-25 age band, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "any": [
+    {
+     "fact": "event.customer.segment",
+     "op": "eq",
+     "value": "STUDENT"
+    },
+    {
+     "fact": "event.customer.age_band",
+     "op": "eq",
+     "value": "18-25"
+    }
+   ]
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "MULE_ACTIVITY",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X5",
+  "text": "If the time on a Dhaka clock shows an hour of 2 or more and the hour is less than 5, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "txn.hour",
+     "op": "gte",
+     "value": 2
+    },
+    {
+     "fact": "txn.hour",
+     "op": "lt",
+     "value": 5
+    }
+   ]
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X6",
+  "text": "If whether the payment was made in the customer's home area is false, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "txn.geo_is_home",
+   "op": "eq",
+   "value": false
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X7",
+  "text": "If the amount is 95 percent or more of what the customer could still spend from the account just before this event, decline it as a dormant reactivation and keep checking the rest.",
+  "when": null,
+  "then": {
+   "decision": "DECLINE",
+   "reason": "DORMANT_REACTIVATION",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X8",
+  "text": "If the available balance just before this event is less than 1000 Taka, approve it with no fraud reason and don't check any further rules.",
+  "when": {
+   "fact": "account.balance",
+   "op": "lt",
+   "value": 1000
+  },
+  "then": {
+   "decision": "APPROVE",
+   "reason": "NONE",
+   "freeze": false
+  },
+  "stop": true
+ },
+ {
+  "id": "X9",
+  "text": "If the merchant's id is \"M-77\", decline it as card testing and keep checking the rest.",
+  "when": {
+   "fact": "event.merchant.id",
+   "op": "eq",
+   "value": "M-77"
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "CARD_TESTING",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X10",
+  "text": "If the card's largest payment in the 30 minutes before this one is less than 200 Taka and the amount is 20000 Taka or more, decline it as card testing, freeze the account, and don't check any further rules.",
+  "when": {
+   "all": [
+    {
+     "fact": "f.card_max_30m",
+     "op": "lt",
+     "value": 200
+    },
+    {
+     "fact": "event.amount",
+     "op": "gte",
+     "value": 20000
+    }
+   ]
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "CARD_TESTING",
+   "freeze": true
+  },
+  "stop": true
+ },
+ {
+  "id": "X11",
+  "text": "If the MFS agent is \"AG-5\", hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "event.agent_id",
+   "op": "eq",
+   "value": "AG-5"
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "MULE_ACTIVITY",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X12",
+  "text": "If the number of MFS cash-outs from this account in the 10 minutes before this one is 2 or more, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.cashouts_10m",
+   "op": "gte",
+   "value": 2
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "MULE_ACTIVITY",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X13",
+  "text": "If it is not the case that either the rail is NPSB or the rail is BEFTN, hold it for the analysts with no fraud reason and keep checking the rest.",
+  "when": {
+   "not": {
+    "any": [
+     {
+      "fact": "event.rail",
+      "op": "eq",
+      "value": "NPSB"
+     },
+     {
+      "fact": "event.rail",
+      "op": "eq",
+      "value": "BEFTN"
+     }
+    ]
+   }
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "NONE",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X15",
+  "text": "If the payee was first paid 400 days ago or more, approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "fact": "counterparty.first_seen_days",
+   "op": "gte",
+   "value": 400
+  },
+  "then": {
+   "decision": "APPROVE",
+   "reason": "NONE",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "X16",
+  "text": "If the memo contains any of these, ignoring case: \"OTP\", decline it as a social engineering scam and keep checking the rest.",
+  "when": {
+   "fact": "event.memo",
+   "op": "contains_any",
+   "value": [
+    "OTP"
+   ]
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "SOCIAL_ENGINEERING_SCAM",
+   "freeze": false
+  },
+  "stop": false
+ }
+]
