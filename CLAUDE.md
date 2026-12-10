@@ -19,7 +19,8 @@ Scoring: facts 18, rule engine 14, concurrency 12, out-of-order 12, Taka 12, led
 - `engine.go`: validation (400 codes), Session state (avail balances, holds, freezes, hold capacity per Dhaka hour, confirmed-fraud payees), Features table, built-in facts, condition evaluator (strict types, json.Number exact ints, missing => false except is_missing), 7-step money pipeline.
 - `compiler.go`: Gemini prompt (`prompt.txt`, embedded) -> JSON rules, validated, cached by (id,text); in-flight dedupe; model rotation on 429/errors; arrival-based deadline. Failure -> 422 COMPILATION_FAILED. `./nightwatch compile < ruleset.json` = CLI compile for tests.
 - `main.go`: net/http; per-night mutex; reorder buffer by seq; gap timer gives up a missing seq; late copy -> 409 STALE_SEQ; duplicate -> stored first response (payload compared ignoring received_at) else 409 PAYLOAD_MISMATCH. RULES_UPDATE compile starts on arrival. `POST /_seed` only when NW_TEST_SEED=1.
-- Tests (need a running server, `NW_URL` default http://127.0.0.1:8000, server started with NW_TEST_SEED=1): `tests/edge_cases.py`, `tests/spec_nights.py`, `tests/replay_night0.py <night.json> [--seed] [--url URL]`; `tests/compile_phrasings.py` (needs key; calls the binary).
+- `go test -race ./...`: table-driven operator/validation tests, 4-night x 30-request rush, gap/stale (ECC golang-testing skill).
+- Black-box tests (need a running server, `NW_URL` default http://127.0.0.1:8000, server started with NW_TEST_SEED=1): `tests/edge_cases.py`, `tests/spec_nights.py`, `tests/replay_night0.py <night.json> [--seed] [--url URL]`; `tests/compile_phrasings.py` (needs key; calls the binary).
 - Deploy: Dockerfile (golang:1.26 build -> distroless), render.yaml uses runtime docker.
 
 ## Assumptions the spec does NOT settle (flagged, not changed)
