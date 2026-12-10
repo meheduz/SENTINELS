@@ -28,6 +28,7 @@ var (
 	reLTok   = regexp.MustCompile(`⟪(\d+)⟫`)
 	// a run of quoted values: "a", "b" and "c"
 	reCounting    = regexp.MustCompile(`,?\s*(?:counting|including|with)\s+(?:this|the current)(?:\s+(?:one|transfer|payment|cash-out|event|card payment|bill payment))?(?:\s+(?:too|as well|itself|included))?\s*,?`)
+	reKindOr      = regexp.MustCompile(`\b(transfers?|logins?|cash-outs?|card payments?|bill payments?)\s+or\s+(?:mfs\s+)?(transfers?|logins?|cash-outs?|card payments?|bill payments?)\b`)
 	reNotCounting = regexp.MustCompile(`,?\s*(?:not counting|excluding|without counting|leaving out)\s+(?:this|the current)(?:\s+(?:one|transfer|payment|cash-out|event|card payment|bill payment))?(?:\s+(?:itself))?\s*,?`)
 	reWhichIs     = regexp.MustCompile(`,?\s*which (?:is|are) (?:never|always) (?:true|false|met)`)
 	reQRun        = regexp.MustCompile(`⟦\d+⟧(?:\s*(?:,\s*(?:and|or)?|and|or)\s*⟦\d+⟧)*`)
@@ -55,6 +56,8 @@ func prepare(text string) *ptext {
 		"log ins", "logins", "logged in", "login", "log in", "login",
 	)
 	t = rep.Replace(t)
+	// "transfers or logins", "transfer or MFS cash-out": one description, not two alternatives
+	t = reKindOr.ReplaceAllString(t, "$1/$2")
 	// asides set off by commas belong to their clause
 	t = reNotCounting.ReplaceAllString(t, " notcountingcurrent ")
 	t = reCounting.ReplaceAllString(t, " countingcurrent ")
@@ -376,6 +379,9 @@ func (p *ptext) leaf(s string) any {
 	if op == "" {
 		if implied == nil {
 			return leafOf(fact, "eq", true) // unresolvable: an undefined fact reads as missing
+		}
+		if _, isStr := implied.(string); isStr && strings.Contains(ctx.full, " not ") {
+			return leafOf(fact, "neq", implied) // "is not sent by RTGS"
 		}
 		return leafOf(fact, "eq", implied)
 	}

@@ -1,0 +1,343 @@
+[
+ {
+  "id": "G1",
+  "text": "Hold it for the analysts as mule activity keep checking the rest. Applies when the number of different accounts that sent transfers to this payee account in the 30 minutes before this one, counting this transfer too, is 3 or more.",
+  "when": {
+   "fact": "f.cp_senders_30m",
+   "op": "gte",
+   "value": 3
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "MULE_ACTIVITY",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G2",
+  "text": "If the same device had 2 or more failed logins in the 30 minutes before this one, decline it as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.dev_fail_30m",
+   "op": "gte",
+   "value": 2
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G3",
+  "text": "If the sum of amounts of transfers or logins by this customer in the 60 minutes before this one is more than 90000 Taka, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.cust_amt_60m",
+   "op": "gt",
+   "value": 90000
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G4",
+  "text": "Decline it as mule activity and don't check any further rules if the largest MFS cash-out from this account in the 45 minutes before this one is 20000 Taka or more.",
+  "when": {
+   "fact": "f.cash_max_45m",
+   "op": "gte",
+   "value": 20000
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "MULE_ACTIVITY",
+   "freeze": false
+  },
+  "stop": true
+ },
+ {
+  "id": "G5",
+  "text": "If the largest transfer from this account in the 60 minutes before this one is less than 500 Taka, approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "fact": "f.tr_max_60m",
+   "op": "lt",
+   "value": 500
+  },
+  "then": {
+   "decision": "APPROVE",
+   "reason": "NONE",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G6",
+  "text": "Hold it for the analysts as a social engineering scam keep checking the rest. Applies when the memo of the latest earlier transfer or MFS cash-out from this account contains any of these, ignoring case: \"police\", \"arrest\".",
+  "when": {
+   "fact": "f.last_out_memo",
+   "op": "contains_any",
+   "value": [
+    "police",
+    "arrest"
+   ]
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "SOCIAL_ENGINEERING_SCAM",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G7",
+  "text": "If the method of the customer's latest earlier password reset is equal to \"CALL_CENTER\", hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.last_reset_method",
+   "op": "eq",
+   "value": "CALL_CENTER"
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G8",
+  "text": "If the customer's latest failed login was 10 minutes ago or less, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.mins_since_fail",
+   "op": "lte",
+   "value": 10
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G9",
+  "text": "If the last outgoing payment (transfer, MFS cash-out, card payment or bill payment) from this account was 3 minutes ago or less, decline it as card testing and keep checking the rest.",
+  "when": {
+   "fact": "f.mins_since_out",
+   "op": "lte",
+   "value": 3
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "CARD_TESTING",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G10",
+  "text": "If the customer failed to log in 3 or more times in the 25 minutes before this event, decline it as an account takeover and freeze the account, and don't check any further rules.",
+  "when": {
+   "fact": "f.failed_25m",
+   "op": "gte",
+   "value": 3
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": true
+  },
+  "stop": true
+ },
+ {
+  "id": "G11",
+  "text": "If the card was used for at least 6 card payments in the 30 minutes before this one, decline it as card testing and keep checking the rest.",
+  "when": {
+   "fact": "f.card_30m",
+   "op": "gte",
+   "value": 6
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "CARD_TESTING",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G12",
+  "text": "If the total of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from this account in the 60 minutes before this one is more than 150000 Taka, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_60m",
+   "op": "gt",
+   "value": 150000
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G13",
+  "text": "If the customer first paid this payee 2 days ago or less, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "counterparty.first_seen_days",
+   "op": "lte",
+   "value": 2
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "MULE_ACTIVITY",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G14",
+  "text": "If the transfer is sent by NPSB or BEFTN and the amount is more than 100000 Taka, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "any": [
+      {
+       "fact": "event.rail",
+       "op": "eq",
+       "value": "NPSB"
+      },
+      {
+       "fact": "event.rail",
+       "op": "eq",
+       "value": "BEFTN"
+      }
+     ]
+    },
+    {
+     "fact": "event.amount",
+     "op": "gt",
+     "value": 100000
+    }
+   ]
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G15",
+  "text": "Hold it for the analysts as an account takeover keep checking the rest. Applies when the customer's latest device change moved the account to the device \"D-evil\".",
+  "when": {
+   "fact": "f.new_device",
+   "op": "eq",
+   "value": "D-evil"
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G16",
+  "text": "If the customer is an expat family customer and the transfer is not sent by RTGS, hold it for the analysts as a social engineering scam and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "event.customer.segment",
+     "op": "eq",
+     "value": "EXPAT_FAMILY"
+    },
+    {
+     "fact": "event.rail",
+     "op": "neq",
+     "value": "RTGS"
+    }
+   ]
+  },
+  "then": {
+   "decision": "HOLD",
+   "reason": "SOCIAL_ENGINEERING_SCAM",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G17",
+  "text": "If the string \"7000\" equals the amount, decline it as card testing and keep checking the rest.",
+  "when": {
+   "fact": "event.amount",
+   "op": "eq",
+   "value": "7000"
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "CARD_TESTING",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G18",
+  "text": "If the customer's segment is one of \"STUDENT\", \"GENERAL\" and the amount is at least 30000 Taka, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "event.customer.segment",
+     "op": "in",
+     "value": [
+      "STUDENT",
+      "GENERAL"
+     ]
+    },
+    {
+     "fact": "event.amount",
+     "op": "gte",
+     "value": 30000
+    }
+   ]
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "MULE_ACTIVITY",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G19",
+  "text": "Decline it as mule activity keep checking the rest. Applies if the payee's name contains any of these, ignoring case: \"traders\", \"exchange\".",
+  "when": {
+   "fact": "event.counterparty.name",
+   "op": "contains_any",
+   "value": [
+    "traders",
+    "exchange"
+   ]
+  },
+  "then": {
+   "decision": "DECLINE",
+   "reason": "MULE_ACTIVITY",
+   "freeze": false
+  },
+  "stop": false
+ },
+ {
+  "id": "G20",
+  "text": "If the customer's risk score is at least 90, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": null,
+  "then": {
+   "decision": "HOLD",
+   "reason": "ACCOUNT_TAKEOVER",
+   "freeze": false
+  },
+  "stop": false
+ }
+]

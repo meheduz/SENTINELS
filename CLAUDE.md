@@ -34,7 +34,7 @@ Checked against the full PDFs (text in ../problem_set/Night_Watch_Complete_Probl
 - **Settled by spec (verified, no longer assumptions):** no match -> default decision + [default.reason]; facts = every built-in + f.* read by enabled rules, null when missing, no event.*, unknown names may be omitted; hold capacity keyed by Dhaka hour of event ts.
 
 ## Status (updated 10 Dec ~20:10 BST)
-- [x] Gemini removed (rate limits: every model 429 after ~5 compiles). Deterministic compiler: 16/16 corpus texts + 15/15 blind-written texts exact (after fixing 2 of 15 blind misses); Night 0 replay passes WITHOUT seeding. Risk: unseen desk wordings can still misparse; unknown phrases read as missing facts (never 422 unless no outcome words).
+- [x] Gemini removed (rate limits: every model 429 after ~5 compiles). Deterministic compiler: 16/16 corpus texts + 15/15 + 20/20 blind-written texts (fixed 2/15 and 4/20 blind misses: "X or Y" event kinds, "not sent by"); Night 0 replay passes WITHOUT seeding. Risk: unseen desk wordings can still misparse; unknown phrases read as missing facts (never 422 unless no outcome words).
 - [x] Backend rewritten in Go; all black-box tests (edge_cases, spec_nights, replay Night 0 --seed) pass against the Go binary. Missing key -> instant 422 + default decisions (verified).
 - [x] deps installed (.venv), edge_cases + replay_night0 --seed pass.
 - [x] engine.py re-checked line by line vs spec: every feature row (window, key, +cur, empty value), built-ins, facts output, pipeline order, hold capacity, verdicts incl. INTERNAL, freeze, error codes. No discrepancies found. New `tests/spec_nights.py` (one night per area) passes.
