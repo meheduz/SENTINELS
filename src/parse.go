@@ -54,6 +54,7 @@ func prepare(text string) *ptext {
 	// counted (keyword table); left in, it would become an extra undefined condition.
 	t = reCalendar.ReplaceAllString(t, " ")
 	rep := strings.NewReplacer(
+		"usual city or district", "home city", "free text the customer wrote", "memo",
 		" or more", " ormore", " or less", " orless", " or fewer", " orless", " or older", " ormore",
 		" or above", " ormore", "is missing or null", "ismissingornull", "are missing or null", "ismissingornull",
 		"missing or null", "ismissingornull",

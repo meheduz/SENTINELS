@@ -297,3 +297,20 @@ func TestEdgeFirstSeenDaysCalendar(t *testing.T) {
 		}
 	}
 }
+
+// Keyword-table descriptions used as wording: home_geo "the customer's usual city or district",
+// memo "free text the customer wrote on a transfer or MFS cash-out".
+func TestEdgeKeywordDescriptions(t *testing.T) {
+	o := ", decline it as mule activity and keep checking the rest."
+	cases := map[string]string{
+		`If the customer's usual city or district is "Dhaka"`: `{"fact":"event.customer.home_geo","op":"eq","value":"Dhaka"}`,
+		`If the free text the customer wrote on the transfer contains any of these, ignoring case: "loan", "gift"`: `{"fact":"event.memo","op":"contains_any","value":["loan","gift"]}`,
+	}
+	for s, want := range cases {
+		r, err := ParseRule("X", s+o)
+		got, _ := json.Marshal(r.When)
+		if err != nil || string(got) != want {
+			t.Errorf("%s:\n got  %s %v\n want %s", s, got, err, want)
+		}
+	}
+}
