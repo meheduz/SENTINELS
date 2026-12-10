@@ -1,7 +1,12 @@
-FROM python:3.12-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
+FROM golang:1.26-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY *.go prompt.txt ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /nightwatch .
+
+FROM gcr.io/distroless/static-debian12
+COPY --from=build /nightwatch /nightwatch
 ENV PORT=8000
-CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT} --workers 1"]
+EXPOSE 8000
+ENTRYPOINT ["/nightwatch"]

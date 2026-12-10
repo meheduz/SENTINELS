@@ -3,10 +3,11 @@ import asyncio
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
 import httpx  # noqa: E402
 
-from app import app  # noqa: E402
+import nw  # noqa: E402
+
 
 CUST = {"id": "C-1", "segment": "GENERAL", "age_band": "26-35", "account_age_days": 100,
         "last_active_days": 1, "avg_monthly_out": 1000, "home_geo": "Rajshahi"}
@@ -31,7 +32,7 @@ async def main():
         print("OK  " if cond else "FAIL", name)
         fails += not cond
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+    async with nw.client() as c:
         start = ev(1, "SESSION_START", 0, config={
             "night_start": "2026-12-10T22:00:00+06:00", "night_end": "2026-12-11T04:00:00+06:00",
             "hold_capacity_per_hour": 1, "gap_timeout_ms": 300,

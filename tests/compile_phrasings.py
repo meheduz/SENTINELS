@@ -1,5 +1,6 @@
 """Live Gemini check: each text (Rule Language §1.7 conventions, new wording) must compile exactly.
-Needs GEMINI_API_KEY. Usage: python tests/compile_phrasings.py [--night0 ../problem_set/Night_Watch_Night_0.json]"""
+Needs GEMINI_API_KEY. Calls the Go binary (`go build -o nightwatch .`) in compile mode.
+Usage: python tests/compile_phrasings.py [--night0 ../problem_set/Night_Watch_Night_0.json]"""
 import asyncio
 import json
 import os
@@ -8,7 +9,9 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-import compiler  # noqa: E402
+import subprocess  # noqa: E402
+
+BIN = os.environ.get("NW_BIN", os.path.join(os.path.dirname(__file__), "..", "nightwatch"))
 
 
 def F(f, op, v=None):
@@ -81,9 +84,10 @@ CASES[9] = ("P10", "Hold it for the analysts as a dormant reactivation, and keep
 
 def undefined_ok(cond):
     """P9: fact must be outside the keyword table (reads as missing), op gt, value 80."""
-    from engine import is_known_fact
+    f = cond.get("fact") if isinstance(cond, dict) else None
+    known = isinstance(f, str) and (f.startswith(("f.", "event.", "txn.", "account.", "counterparty.")))
     return (isinstance(cond, dict) and cond.get("op") == "gt" and cond.get("value") == 80
-            and not is_known_fact(cond.get("fact")))
+            and not known)
 
 
 async def main():
@@ -104,8 +108,14 @@ async def main():
     for i, (rid, text, when, then, stop) in enumerate(cases):
         t0 = time.monotonic()
         try:
-            got = (await compiler.compile_rules({"rules": [{"id": rid, "enabled": True, "priority": 1,
-                                                            "text": text}]}))[rid]
+            rs = {"version": "t", "default": {"decision": "APPROVE", "reason": "NONE"},
+                  "rules": [{"id": rid, "enabled": True, "priority": 1, "text": text}]}
+            p = subprocess.run([BIN, "compile"], input=json.dumps(rs, ensure_ascii=False), capture_output=True,
+                               text=True, timeout=20)
+            res = json.loads(p.stdout)
+            if "error" in res:
+                raise RuntimeError(res["error"])
+            got = res["rules"][rid]
         except Exception as e:  # noqa: BLE001
             print(f"FAIL {rid} compile error: {e}")
             fails += 1

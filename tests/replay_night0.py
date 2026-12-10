@@ -9,11 +9,10 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
 import httpx  # noqa: E402
 
-import compiler  # noqa: E402
-from app import app  # noqa: E402
+import nw as compiler  # noqa: E402  (seed_cache over HTTP)
 
 R02 = {"id": "R-ATO-02", "when": {"all": [
     {"fact": "f.mins_since_sim_swap", "op": "lte", "value": 60},
@@ -47,7 +46,7 @@ async def main(path, do_seed, url=None):
             d["event"]["session_id"] += suffix
         client = httpx.AsyncClient(base_url=url, timeout=10)
     else:
-        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
+        client = compiler.client()
     ok = True
     async with client as c:
         dels = night["deliveries"]

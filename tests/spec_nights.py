@@ -4,11 +4,10 @@ import asyncio
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
 import httpx  # noqa: E402
 
-import compiler  # noqa: E402
-from app import app  # noqa: E402
+import nw as compiler  # noqa: E402  (seed_cache over HTTP)
 
 FAILS = 0
 
@@ -229,7 +228,7 @@ async def errors(c):
 
 
 async def main():
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+    async with compiler.client() as c:
         for t in (features, facts_output, strict_types, hold_capacity, verdicts_internal, freeze, errors):
             print(f"--- {t.__name__}")
             await t(c)
