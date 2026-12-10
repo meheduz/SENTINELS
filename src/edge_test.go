@@ -244,3 +244,17 @@ func TestEdgeSessionIsolation(t *testing.T) {
 	_, m = b.send(b.transfer(2, 1, "A-1", "C-1", 30, "NPSB", "X", ""))
 	expect(t, "night B unaffected by A", m["balance_after"], 20.0)
 }
+
+// Rule text containing the parser's placeholder characters must not panic (a
+// RULES_UPDATE compile runs in an unrecovered goroutine; a panic would kill the process).
+func TestEdgePlaceholderCharsNoPanic(t *testing.T) {
+	for _, s := range []string{"Decline it as mule activity if the memo is ⟦3⟧.", "Decline it as mule activity if the memo is one of ⟪9⟫."} {
+		if _, err := ParseRule("P", s); err == nil {
+			t.Logf("%q compiled without error (acceptable)", s)
+		}
+	}
+	if _, err := CompileRules(map[string]any{"version": "v", "default": map[string]any{"decision": "APPROVE", "reason": "NONE"},
+		"rules": []any{map[string]any{"id": "P", "priority": json.Number("1"), "enabled": true, "text": "Decline it as mule activity if the memo is ⟦3⟧."}}}, time.Now().Add(time.Second)); err == nil {
+		t.Log("ruleset compiled (acceptable); no panic is what matters")
+	}
+}

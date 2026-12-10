@@ -784,8 +784,19 @@ func enumValue(f, s string) any {
 
 // ---------------------------------------------------------------- entry point
 
-// ParseRule compiles one rule text deterministically.
-func ParseRule(id, text string) (Rule, error) {
+// ParseRule compiles one rule text deterministically. A text the parser cannot
+// handle (e.g. one containing its own placeholder characters) is a compile error,
+// never a panic: RULES_UPDATE compiles run in their own goroutine.
+func ParseRule(id, text string) (r Rule, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			r, err = Rule{}, fmt.Errorf("rule %s: cannot parse text", id)
+		}
+	}()
+	return parseRule(id, text)
+}
+
+func parseRule(id, text string) (Rule, error) {
 	o := parseOutcome(text)
 	if o.decision == "" || o.reason == "" {
 		return Rule{}, fmt.Errorf("rule %s: outcome not found", id)
