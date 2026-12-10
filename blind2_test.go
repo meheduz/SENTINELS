@@ -44,4 +44,3 @@ func TestParseBlind2(t *testing.T) {
 		})
 	}
 }
-

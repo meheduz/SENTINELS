@@ -26,6 +26,14 @@ go build -o nightwatch . && ./nightwatch      # PORT defaults to 8000
 ## Test
 `go test -race ./...`: engine, operators, validation, concurrency, and the rule parser on `testdata/rules.json` (Night 0 + 13 phrasings) and `testdata/heldout.json` (15 texts written blind).
 
+For the black-box tests, install the test-only client dependency first:
+```
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-test.txt
+```
+
+The service itself is Go-only; Python is used only by these HTTP test clients.
+
 Black-box over HTTP (Python + httpx used only as a test client):
 ```
 pip install -r requirements-test.txt

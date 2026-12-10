@@ -31,6 +31,9 @@ var (
 	reKindOr      = regexp.MustCompile(`\b(transfers?|logins?|cash-outs?|card payments?|bill payments?)\s+or\s+(?:mfs\s+)?(transfers?|logins?|cash-outs?|card payments?|bill payments?)\b`)
 	reNotCounting = regexp.MustCompile(`,?\s*(?:not counting|excluding|without counting|leaving out)\s+(?:this|the current)(?:\s+(?:one|transfer|payment|cash-out|event|card payment|bill payment))?(?:\s+(?:itself))?\s*,?`)
 	reWhichIs     = regexp.MustCompile(`,?\s*which (?:is|are) (?:never|always) (?:true|false|met)`)
+	reMixElem     = `(?:the number -?\d+|the string ⟦\d+⟧|⟦\d+⟧|-?\d+|true|false)`
+	reMixList     = regexp.MustCompile(`\b(one of|none of)((?: these| the following| the values)?\s*:?\s*)(` + reMixElem + `(?:\s*(?:,\s*(?:and|or)?|and|or)\s*` + reMixElem + `)*)`)
+	reMixSplit    = regexp.MustCompile(`\s*(?:,\s*(?:and|or)?|\band\b|\bor\b)\s*`)
 	reQRun        = regexp.MustCompile(`⟦\d+⟧(?:\s*(?:,\s*(?:and|or)?|and|or)\s*⟦\d+⟧)*`)
 )
 
@@ -62,6 +65,39 @@ func prepare(text string) *ptext {
 	t = reNotCounting.ReplaceAllString(t, " notcountingcurrent ")
 	t = reCounting.ReplaceAllString(t, " countingcurrent ")
 	t = reWhichIs.ReplaceAllString(t, " ")
+	// lists that hold numbers, booleans or typed values ("is one of 0, 1, 2"): one list token
+	t = reMixList.ReplaceAllStringFunc(t, func(m string) string {
+		g := reMixList.FindStringSubmatch(m)
+		elems := reMixSplit.Split(strings.TrimSpace(g[3]), -1)
+		allQuoted := true
+		for _, e := range elems {
+			if !reQTok.MatchString(e) || strings.HasPrefix(e, "the string") {
+				allQuoted = false
+			}
+		}
+		if allQuoted {
+			return m // quoted-only runs are handled below
+		}
+		var vals []any
+		for _, e := range elems {
+			e = strings.TrimSpace(e)
+			switch {
+			case strings.HasPrefix(e, "the number "):
+				vals = append(vals, json.Number(strings.TrimPrefix(e, "the number ")))
+			case e == "true":
+				vals = append(vals, true)
+			case e == "false":
+				vals = append(vals, false)
+			case reQTok.MatchString(e):
+				i, _ := strconv.Atoi(reQTok.FindStringSubmatch(e)[1])
+				vals = append(vals, p.quotes[i])
+			default:
+				vals = append(vals, json.Number(e))
+			}
+		}
+		p.lists = append(p.lists, vals)
+		return fmt.Sprintf("%s%s ⟪%d⟫ ", g[1], g[2], len(p.lists)-1)
+	})
 	// list runs of quoted values become one list token
 	t = reQRun.ReplaceAllStringFunc(t, func(m string) string {
 		idx := reQTok.FindAllStringSubmatch(m, -1)
@@ -131,7 +167,7 @@ var (
 	reNot   = regexp.MustCompile(`^(?:it is not the case that|it is not true that)\s+`)
 	reAll   = regexp.MustCompile(`^(?:both|all of these(?: conditions)?(?: are met| hold| are true)?|all of the following|(?:two|three|four|five|six|\d+) things(?: come together| hold| are true| happen| are met)?)\s*:?\s*`)
 	reAny   = regexp.MustCompile(`^(?:either|any one of these(?: conditions)?(?: holds| is true)?|any of these|any one of the following|at least one of these)\s*:?\s*`)
-	reGlueX = regexp.MustCompile(`^(?:and|also|plus|in addition|on top of (?:both of )?(?:those|that|this|these|them)|on top of all (?:of )?(?:those|that)|that|where|if|when)\b\s*,?\s*`)
+	reGlueX = regexp.MustCompile(`^(?:(?:this|it|the rule|this rule)?\s*(?:applies|matches|holds|fires|is triggered|kicks in) (?:when|if|whenever)|(?:do|apply) (?:this|that|so) (?:when|if)|in case|provided that|as long as|whenever|and|also|plus|in addition|on top of (?:both of )?(?:those|that|this|these|them)|on top of all (?:of )?(?:those|that)|that|where|if|when)\b\s*,?\s*`)
 	reAndSp = regexp.MustCompile(`\s*(?:;|,\s*and\s+|,\s*also\s+|\s+and\s+|,)\s*`)
 	reOrSp  = regexp.MustCompile(`\s*(?:;|,\s*or\s+|\s+or\s+|,)\s*`)
 	reMidX  = regexp.MustCompile(`(?:^|[\s,])(either|it is not the case that)\s`)
@@ -646,7 +682,7 @@ func resolveFact(c *factCtx) (string, any) {
 		return "event.customer.segment", enumValue("event.customer.segment", c.full)
 	case c.has("age band", "age group"):
 		return "event.customer.age_band", nil
-	case c.has("account age", "account was opened", "account has been open", "opened", "account is") && c.has("day"):
+	case c.has("account age", "account was opened", "account has been open", "opened", "account is", "been a customer", "been with the bank", "days old", "old is the account", "age of the account", "account's age") && c.has("day"):
 		return "event.customer.account_age_days", nil
 	case c.has("last active", "inactive", "active", "dormant"):
 		return "event.customer.last_active_days", nil

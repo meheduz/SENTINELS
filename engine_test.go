@@ -202,3 +202,12 @@ func TestGapAndStale(t *testing.T) {
 		t.Errorf("late copy: %d %v", st, m)
 	}
 }
+
+func TestOversizedBodyRejected(t *testing.T) {
+	srv := newServer()
+	defer srv.Close()
+	big := `{"session_id":"` + strings.Repeat("a", maxBody+10) + `"}`
+	if st, m := post(t, srv, big); st != 400 || m["error"] != "MALFORMED_JSON" {
+		t.Errorf("oversized body: %d %v", st, m)
+	}
+}

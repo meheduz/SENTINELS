@@ -44,10 +44,26 @@ type Night struct {
 	gap      time.Duration
 }
 
+// maxBody caps a request body (a ruleset is a few KB) so one client cannot exhaust memory.
+const maxBody = 1 << 20
+
 var (
 	sessionsMu sync.Mutex
 	sessions   = map[string]*Night{}
 )
+
+// safe turns a panic in a handler into a plain 500 instead of an aborted connection.
+func safe(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("handler panic: %v", rec)
+				writeJSON(w, 500, errBody("INTERNAL"))
+			}
+		}()
+		h(w, r)
+	}
+}
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	var buf bytes.Buffer
@@ -55,6 +71,8 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(body)
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
 }
@@ -170,10 +188,13 @@ func handleStart(w http.ResponseWriter, m map[string]any, ev *Event, arrived tim
 		n = &Night{s: s, buffer: map[int64]*pending{}, compiles: map[int64]*compileJob{},
 			gap: time.Duration(s.GapMs) * time.Millisecond}
 		sessions[sid] = n
+		n.mu.Lock() // take the night lock before it is visible, so a racing duplicate waits for this compile
 	}
 	sessionsMu.Unlock()
 	canon := Canonical(m)
-	n.mu.Lock()
+	if exists {
+		n.mu.Lock()
+	}
 	defer n.mu.Unlock()
 	s := n.s
 	if st, ok := s.Responses[ev.Seq]; ok {
@@ -209,7 +230,7 @@ func handleStart(w http.ResponseWriter, m map[string]any, ev *Event, arrived tim
 
 func handleDecide(w http.ResponseWriter, r *http.Request) {
 	arrived := time.Now()
-	raw, err := io.ReadAll(r.Body)
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
 		writeJSON(w, 400, errBody("MALFORMED_JSON"))
 		return
@@ -294,7 +315,7 @@ func handleDecide(w http.ResponseWriter, r *http.Request) {
 
 // handleSeed preloads compiled rules for offline tests. Enabled only with NW_TEST_SEED=1.
 func handleSeed(w http.ResponseWriter, r *http.Request) {
-	raw, _ := io.ReadAll(r.Body)
+	raw, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	v, err := decodeJSON(raw)
 	m, ok := v.(map[string]any)
 	if err != nil || !ok {
@@ -343,13 +364,15 @@ func main() {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})
-	mux.HandleFunc("POST /decide", handleDecide)
+	mux.HandleFunc("POST /decide", safe(handleDecide))
 	if os.Getenv("NW_TEST_SEED") == "1" {
 		mux.HandleFunc("POST /_seed", handleSeed)
 	}
 	port := envOr("PORT", "8000")
 	log.Printf("Night Watch listening on :%s (deterministic rule compiler)", port)
-	srv := &http.Server{Addr: ":" + port, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: ":" + port, Handler: mux, ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout: 30 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second,
+		MaxHeaderBytes: 64 << 10}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("listen: %v", err)

@@ -58,7 +58,7 @@ type Resp struct {
 	MatchedRules []string       `json:"matched_rules"`
 	Actions      []Action       `json:"actions"`
 	BalanceAfter *int64         `json:"balance_after,omitempty"`
-	Facts        map[string]any `json:"facts,omitempty"`
+	Facts        map[string]any `json:"facts,omitzero"`
 	Explanation  string         `json:"explanation,omitempty"`
 }
 
