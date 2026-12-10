@@ -36,6 +36,7 @@ Checked against the full PDFs (text in ../problem_set/Night_Watch_Complete_Probl
 
 ## Status (updated 10 Dec ~21:05 BST)
 - [x] Rollback point: tag `rollback-2050` (d4e5557, verified live).
+- [x] Final audit 21:23: code-review found a parser panic on placeholder chars (⟦n⟧) that could kill the process via RULES_UPDATE; fixed (recover -> 422). Other review findings were out of spec (§1.7 fixes boundary and outcome wording) or spec-unsettled engine choices: not changed. Live verified (health, no seed, nosniff, Night 0, 15-night stress 0 diffs). LIVE = tag verified-2123. FROZEN.
 - [x] Edge pass (21:10): edge_test.go covers rule order/reasons, missing facts with neq/not/lists, quoted punctuation/Unicode, big ints, split sentences, disabled rules, buffered RULES_UPDATE, concurrent dupes, PAYLOAD_MISMATCH, STALE_SEQ, INTERNAL+holds+freeze+capacity, isolation. All passed; no production change. Live = tag verified-2102. FROZEN.
 - [x] stress_test.go: 12 random nights (holds, freezes, capacity, verdicts, INTERNAL, mid-night RULES_UPDATE) give identical answers in-order vs shuffled concurrent waves with duplicates; ledger never negative; race detector clean.
 - [x] Load: local 8 nights x waves of 30 -> p99 13 ms; LIVE 6 nights x waves of 30 -> 198 requests, p99 430 ms, 0 errors. (Local 3x load hits macOS somaxconn=128: test-machine limit.)
