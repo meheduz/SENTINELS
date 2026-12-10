@@ -14,6 +14,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -139,6 +140,9 @@ func CompileRules(rs map[string]any, deadline time.Time) (map[string]Rule, error
 	return result, nil
 }
 
+// errPermanent marks failures no other model can fix (bad key, bad request).
+type errPermanent struct{ error }
+
 func compileBatch(todo []todoItem, deadline time.Time) (map[string]Rule, error) {
 	items := make([]map[string]string, len(todo))
 	for i, t := range todo {
@@ -147,6 +151,7 @@ func compileBatch(todo []todoItem, deadline time.Time) (map[string]Rule, error) 
 	b, _ := json.Marshal(items)
 	prompt := "Compile these rules:\n" + string(b)
 	var last error
+	var fallback map[string]Rule // well-formed but failed the quoted-literal check
 	for attempt := 0; time.Until(deadline) > 300*time.Millisecond; attempt++ {
 		model := models[attempt%len(models)]
 		to := time.Until(deadline) - 100*time.Millisecond
@@ -158,22 +163,162 @@ func compileBatch(todo []todoItem, deadline time.Time) (map[string]Rule, error) 
 			var got map[string]Rule
 			got, err = checkCompiled(out, todo)
 			if err == nil {
-				cacheMu.Lock()
-				for _, t := range todo {
-					cache[t.key] = got[t.r.ID]
+				got = applyOutcomes(got, todo)
+				if bad := literalMismatch(got, todo); bad != "" {
+					err = fmt.Errorf("quoted literal check failed: %s", bad)
+					if fallback == nil {
+						fallback = got
+					}
+				} else {
+					storeCache(got, todo)
+					return got, nil
 				}
-				cacheMu.Unlock()
-				return got, nil
 			}
 		}
 		last = err
 		log.Printf("compile attempt %d (%s) failed: %v", attempt+1, model, err)
-		// 429/5xx/bad output: go straight to the next model; pause briefly after a full cycle
+		var perm errPermanent
+		if errors.As(err, &perm) {
+			break // no model will succeed: fail fast
+		}
+		// transient (429/5xx/timeout/bad output): go straight to the next model
 		if (attempt+1)%len(models) == 0 {
 			time.Sleep(300 * time.Millisecond)
 		}
 	}
-	return nil, fmt.Errorf("compile failed: %v", last)
+	if fallback != nil {
+		// better than a 422: a well-formed rule whose only doubt is a quoted literal
+		log.Printf("using compile that failed the literal check (no better answer in time)")
+		storeCache(fallback, todo)
+		return fallback, nil
+	}
+	return nil, fmt.Errorf("compile failed: %w", last)
+}
+
+func storeCache(got map[string]Rule, todo []todoItem) {
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	for _, t := range todo {
+		cache[t.key] = got[t.r.ID]
+	}
+}
+
+// ---------------------------------------------------------------- deterministic checks
+// Rule Language 1.7: the outcome is always said with fixed words, and open text values are always
+// in double quotes, copied exactly. Those parts are parsed here without the LLM.
+
+var (
+	quotedRe   = regexp.MustCompile(`["\x{201C}\x{201D}]([^"\x{201C}\x{201D}]*)["\x{201C}\x{201D}]`)
+	decisionRe = regexp.MustCompile(`(?i)\b(approve|hold|decline)\b`)
+	reasonWord = map[string]string{
+		"account takeover": "ACCOUNT_TAKEOVER", "mule activity": "MULE_ACTIVITY",
+		"social engineering scam": "SOCIAL_ENGINEERING_SCAM", "card testing": "CARD_TESTING",
+		"dormant reactivation": "DORMANT_REACTIVATION", "no fraud reason": "NONE",
+	}
+)
+
+type outcome struct {
+	decision, reason string // "" = not determined
+	freeze, stop     *bool
+}
+
+func boolp(b bool) *bool { return &b }
+
+func parseOutcome(text string) outcome {
+	t := quotedRe.ReplaceAllString(text, " ") // quoted values never carry outcome words
+	t = strings.NewReplacer("\u2019", "'", "\u2018", "'").Replace(strings.ToLower(t))
+	var o outcome
+	decs := map[string]bool{}
+	for _, m := range decisionRe.FindAllStringSubmatch(t, -1) {
+		decs[strings.ToUpper(m[1])] = true
+	}
+	if len(decs) == 1 {
+		for d := range decs {
+			o.decision = d
+		}
+	}
+	found := ""
+	n := 0
+	for w, code := range reasonWord {
+		if strings.Contains(t, w) {
+			found, n = code, n+1
+		}
+	}
+	if n == 1 {
+		o.reason = found
+	}
+	o.freeze = boolp(strings.Contains(t, "freeze the account"))
+	stopW := strings.Contains(t, "don't check any further rules") || strings.Contains(t, "do not check any further rules")
+	contW := strings.Contains(t, "keep checking the rest")
+	if stopW != contW {
+		o.stop = boolp(stopW)
+	}
+	return o
+}
+
+// applyOutcomes overrides the LLM's outcome with the deterministic parse wherever that parse is certain.
+func applyOutcomes(got map[string]Rule, todo []todoItem) map[string]Rule {
+	out := make(map[string]Rule, len(got))
+	for id, r := range got {
+		out[id] = r
+	}
+	for _, t := range todo {
+		r := out[t.r.ID]
+		o := parseOutcome(t.r.Text)
+		before := r
+		if o.decision != "" {
+			r.Then.Decision = o.decision
+		}
+		if o.reason != "" {
+			r.Then.Reason = o.reason
+		}
+		if o.freeze != nil {
+			r.Then.Freeze = *o.freeze
+		}
+		r.Then.Freeze = r.Then.Freeze && r.Then.Decision == "DECLINE"
+		if o.stop != nil {
+			r.Stop = *o.stop
+		}
+		if r.Then != before.Then || r.Stop != before.Stop {
+			log.Printf("rule %s: outcome corrected by parser: %+v stop=%v -> %+v stop=%v",
+				t.r.ID, before.Then, before.Stop, r.Then, r.Stop)
+		}
+		out[t.r.ID] = r
+	}
+	return out
+}
+
+func collectStrings(c any, out map[string]bool) {
+	switch x := c.(type) {
+	case map[string]any:
+		for k, v := range x {
+			if k == "fact" || k == "op" {
+				continue
+			}
+			collectStrings(v, out)
+		}
+	case []any:
+		for _, v := range x {
+			collectStrings(v, out)
+		}
+	case string:
+		out[x] = true
+	}
+}
+
+// literalMismatch returns a description of the first quoted value in a text that is not a string value of
+// its compiled condition ("" if all are present).
+func literalMismatch(got map[string]Rule, todo []todoItem) string {
+	for _, t := range todo {
+		vals := map[string]bool{}
+		collectStrings(got[t.r.ID].When, vals)
+		for _, m := range quotedRe.FindAllStringSubmatch(t.r.Text, -1) {
+			if !vals[m[1]] {
+				return fmt.Sprintf("%s: %q", t.r.ID, m[1])
+			}
+		}
+	}
+	return ""
 }
 
 func callGemini(model, prompt string, timeout time.Duration) (any, error) {
@@ -203,7 +348,11 @@ func callGemini(model, prompt string, timeout time.Duration) (any, error) {
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("%s HTTP %d", model, resp.StatusCode)
+		err := fmt.Errorf("%s HTTP %d", model, resp.StatusCode)
+		if resp.StatusCode == 401 || resp.StatusCode == 403 { // bad or unauthorised key: no model can succeed
+			return nil, errPermanent{err}
+		}
+		return nil, err
 	}
 	var data struct {
 		Candidates []struct {
