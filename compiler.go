@@ -153,7 +153,8 @@ func compileBatch(todo []todoItem, deadline time.Time) (map[string]Rule, error) 
 	var last error
 	var fallback map[string]Rule // well-formed but failed the quoted-literal check
 	for attempt := 0; time.Until(deadline) > 300*time.Millisecond; attempt++ {
-		model := models[attempt%len(models)]
+		rot := rotation()
+		model := rot[attempt%len(rot)]
 		to := time.Until(deadline) - 100*time.Millisecond
 		if to < 500*time.Millisecond {
 			to = 500 * time.Millisecond
@@ -329,6 +330,8 @@ func callGemini(model, prompt string, timeout time.Duration) (any, error) {
 			tb = 0
 		}
 		gen["thinkingConfig"] = map[string]any{"thinkingBudget": tb}
+	} else if strings.HasPrefix(model, "gemini-3") {
+		gen["thinkingConfig"] = map[string]any{"thinkingLevel": "low"} // keep latency inside 8 s
 	}
 	body, _ := json.Marshal(map[string]any{
 		"systemInstruction": map[string]any{"parts": []any{map[string]any{"text": systemPrompt}}},
@@ -349,6 +352,9 @@ func callGemini(model, prompt string, timeout time.Duration) (any, error) {
 	raw, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 {
 		err := fmt.Errorf("%s HTTP %d", model, resp.StatusCode)
+		if resp.StatusCode == 404 {
+			dropModel(model) // retired or unknown model: never try it again
+		}
 		if resp.StatusCode == 401 || resp.StatusCode == 403 { // bad or unauthorised key: no model can succeed
 			return nil, errPermanent{err}
 		}
@@ -444,4 +450,126 @@ func decodeJSON(b []byte) (any, error) {
 		return nil, errors.New("trailing data")
 	}
 	return v, nil
+}
+
+// ---------------------------------------------------------------- model rotation
+// Free-tier model names change (gemini-2.5-flash was retired by Dec 2026): the rotation is built from
+// the models the API actually lists, preferring GEMINI_MODELS order, and a model answering 404 is dropped.
+
+var (
+	rotMu  sync.Mutex
+	rotCur []string
+)
+
+func rotation() []string {
+	rotMu.Lock()
+	defer rotMu.Unlock()
+	if len(rotCur) == 0 {
+		return models
+	}
+	return rotCur
+}
+
+func dropModel(m string) {
+	rotMu.Lock()
+	defer rotMu.Unlock()
+	base := rotCur
+	if len(base) == 0 {
+		base = models
+	}
+	var keep []string
+	for _, x := range base {
+		if x != m {
+			keep = append(keep, x)
+		}
+	}
+	if len(keep) > 0 {
+		rotCur = keep
+		log.Printf("model %s dropped; rotation now %v", m, keep)
+	}
+}
+
+// chooseModels orders available model ids: configured ones first (in GEMINI_MODELS order), then other
+// plain text "flash" models, newest name first. Pure function for testing.
+func chooseModels(available []string, preferred []string) []string {
+	avail := map[string]bool{}
+	for _, a := range available {
+		avail[a] = true
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, p := range preferred {
+		if avail[p] && !seen[p] {
+			out, seen[p] = append(out, p), true
+		}
+	}
+	var extra []string
+	for _, a := range available {
+		l := strings.ToLower(a)
+		if seen[a] || !strings.HasPrefix(l, "gemini-") || !strings.Contains(l, "flash") {
+			continue
+		}
+		skip := false
+		for _, bad := range []string{"image", "tts", "live", "audio", "embedding", "thinking", "exp", "8b"} {
+			if strings.Contains(l, bad) {
+				skip = true
+			}
+		}
+		if !skip {
+			extra = append(extra, a)
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(extra)))
+	out = append(out, extra...)
+	if len(out) > 4 {
+		out = out[:4]
+	}
+	return out
+}
+
+// DiscoverModels lists the models the key can use and sets the rotation. Best effort: on any failure the
+// configured list stays in use.
+func DiscoverModels() {
+	if geminiKey == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET",
+		"https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", nil)
+	req.Header.Set("x-goog-api-key", geminiKey)
+	resp, err := httpc.Do(req)
+	if err != nil {
+		log.Printf("model discovery failed: %v", err)
+		return
+	}
+	defer resp.Body.Close()
+	var data struct {
+		Models []struct {
+			Name    string   `json:"name"`
+			Methods []string `json:"supportedGenerationMethods"`
+		} `json:"models"`
+	}
+	if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&data) != nil {
+		log.Printf("model discovery failed: HTTP %d", resp.StatusCode)
+		return
+	}
+	var avail []string
+	for _, m := range data.Models {
+		for _, g := range m.Methods {
+			if g == "generateContent" {
+				avail = append(avail, strings.TrimPrefix(m.Name, "models/"))
+				break
+			}
+		}
+	}
+	got := chooseModels(avail, models)
+	if len(got) == 0 {
+		log.Printf("model discovery: no usable flash model among %d; keeping %v", len(avail), models)
+		return
+	}
+	rotMu.Lock()
+	rotCur = got
+	rotMu.Unlock()
+	log.Printf("model rotation: %v", got)
 }

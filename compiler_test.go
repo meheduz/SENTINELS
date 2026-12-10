@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 const n0r02 = "If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, and on top of both of those either the amount is 50000 Taka or more or the account has already sent 1 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, then decline it as an account takeover, freeze the account, and don't check any further rules."
 const n0r02b = "Decline it as an account takeover and freeze the account when three things come together: the customer's latest SIM swap was 60 minutes ago or less, it's a transfer to a payee this customer has never paid before, and either the amount is at least 50000 Taka or this account already made at least 1 outgoing payment (a transfer, MFS cash-out, card payment or bill payment) in the 10 minutes before this one. Once that matches, don’t check any further rules."
@@ -50,5 +53,15 @@ func TestApplyOutcomes(t *testing.T) {
 	got := applyOutcomes(llm, todo)["R-ATO-02"]
 	if got.Then != (Then{"DECLINE", "ACCOUNT_TAKEOVER", true}) || !got.Stop {
 		t.Errorf("got %+v stop=%v", got.Then, got.Stop)
+	}
+}
+
+func TestChooseModels(t *testing.T) {
+	avail := []string{"gemini-2.5-flash-lite", "gemini-3-flash", "gemini-3-flash-image", "gemini-2.0-flash",
+		"gemini-3-pro", "gemini-2.5-flash-preview-tts", "text-embedding-004"}
+	got := chooseModels(avail, []string{"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"})
+	want := []string{"gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-3-flash"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got %v; want %v", got, want)
 	}
 }
