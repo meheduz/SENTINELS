@@ -339,7 +339,6 @@ func main() {
 		runCompileCLI()
 		return
 	}
-	go DiscoverModels()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
@@ -349,7 +348,7 @@ func main() {
 		mux.HandleFunc("POST /_seed", handleSeed)
 	}
 	port := envOr("PORT", "8000")
-	log.Printf("Night Watch listening on :%s (configured models %v, key set: %v)", port, models, geminiKey != "")
+	log.Printf("Night Watch listening on :%s (deterministic rule compiler)", port)
 	srv := &http.Server{Addr: ":" + port, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {

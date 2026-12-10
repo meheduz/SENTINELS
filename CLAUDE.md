@@ -4,7 +4,7 @@
 - Deadline: submissions lock **10 Dec 2026, 10:00 PM BST**. Submit base URL + GitHub repo (github.com/meheduz/SENTINELS) + explanation video. No commits/redeploys after. Service must stay up until 12 Dec 10:00 PM BST.
 - Target score: **95/100**.
 - **Commits use the owner's own git identity. Never add Claude/AI attribution (no Co-Authored-By, no "Generated with" lines).**
-- Rule translation uses the **free Gemini API** (env `GEMINI_API_KEY`, optional `GEMINI_MODELS`). Never commit keys.
+- **No LLM** (owner decision, 10 Dec ~20:00): rules are compiled by the deterministic parser in parse.go. No API keys needed. Never commit keys.
 - **Backend is Go only** (owner decision, 10 Dec): no Java/Python/Node in the service. Python is used only as a black-box HTTP test client in tests/.
 - Run as ONE instance: all state is in memory.
 
@@ -33,7 +33,8 @@ Checked against the full PDFs (text in ../problem_set/Night_Watch_Complete_Probl
 - **Timestamps** must be exactly `YYYY-MM-DDTHH:MM:SS+06:00`; any other offset -> INVALID_FIELD.
 - **Settled by spec (verified, no longer assumptions):** no match -> default decision + [default.reason]; facts = every built-in + f.* read by enabled rules, null when missing, no event.*, unknown names may be omitted; hold capacity keyed by Dhaka hour of event ts.
 
-## Status (updated 10 Dec ~19:30 BST)
+## Status (updated 10 Dec ~20:10 BST)
+- [x] Gemini removed (rate limits: every model 429 after ~5 compiles). Deterministic compiler: 16/16 corpus texts + 15/15 blind-written texts exact (after fixing 2 of 15 blind misses); Night 0 replay passes WITHOUT seeding. Risk: unseen desk wordings can still misparse; unknown phrases read as missing facts (never 422 unless no outcome words).
 - [x] Backend rewritten in Go; all black-box tests (edge_cases, spec_nights, replay Night 0 --seed) pass against the Go binary. Missing key -> instant 422 + default decisions (verified).
 - [x] deps installed (.venv), edge_cases + replay_night0 --seed pass.
 - [x] engine.py re-checked line by line vs spec: every feature row (window, key, +cur, empty value), built-ins, facts output, pipeline order, hold capacity, verdicts incl. INTERNAL, freeze, error codes. No discrepancies found. New `tests/spec_nights.py` (one night per area) passes.
