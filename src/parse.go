@@ -37,6 +37,8 @@ var (
 	reQRun        = regexp.MustCompile(`⟦\d+⟧(?:\s*(?:,\s*(?:and|or)?|and|or)\s*⟦\d+⟧)*`)
 )
 
+var reCalendar = regexp.MustCompile(`,?\s*counted on a calendar in dhaka\s*,?`)
+
 func prepare(text string) *ptext {
 	t := strings.NewReplacer("“", `"`, "”", `"`, "‘", "'", "’", "'", " ", " ").Replace(text)
 	p := &ptext{}
@@ -48,6 +50,9 @@ func prepare(text string) *ptext {
 		t = reParen.ReplaceAllString(t, " ")
 	}
 	t = strings.ToLower(t)
+	// "counted on a calendar in Dhaka" only restates how counterparty.first_seen_days is
+	// counted (keyword table); left in, it would become an extra undefined condition.
+	t = reCalendar.ReplaceAllString(t, " ")
 	rep := strings.NewReplacer(
 		" or more", " ormore", " or less", " orless", " or fewer", " orless", " or older", " ormore",
 		" or above", " ormore", "is missing or null", "ismissingornull", "are missing or null", "ismissingornull",

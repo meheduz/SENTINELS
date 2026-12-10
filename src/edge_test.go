@@ -279,3 +279,21 @@ func TestEdgeEnumNeqWording(t *testing.T) {
 		}
 	}
 }
+
+// counterparty.first_seen_days is described as "how many days ago, counted on a calendar in
+// Dhaka, the customer first paid this payee"; the calendar phrase must not add a condition.
+func TestEdgeFirstSeenDaysCalendar(t *testing.T) {
+	o := ", hold it for the analysts as mule activity and keep checking the rest."
+	want := `{"fact":"counterparty.first_seen_days","op":"lte","value":2}`
+	for _, s := range []string{
+		"If this customer first paid this payee 2 days ago or less, counted on a calendar in Dhaka",
+		"If the customer first paid this payee no more than 2 days ago, counted on a calendar in Dhaka",
+		"If, counted on a calendar in Dhaka, the customer first paid this payee 2 days ago or less",
+	} {
+		r, err := ParseRule("X", s+o)
+		got, _ := json.Marshal(r.When)
+		if err != nil || string(got) != want {
+			t.Errorf("%s:\n got  %s %v\n want %s", s, got, err, want)
+		}
+	}
+}
